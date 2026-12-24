@@ -1,41 +1,73 @@
-"""innocent cat, tipped mug, never touched it"""
+#!/usr/bin/env python3
+"""
+make.fun entry: Never Touched It - cat copy script
+Copies entry.png to output directory with validation.
+"""
+
 import os
+import sys
 import shutil
 import struct
-import sys
 
-MAX_BYTES = 1024 * 1024  # 1 MiB
-PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
-MAX_DIM = 1024
+def validate_png(path):
+    """Validate PNG file: signature, size, and dimensions."""
+    # Check file exists
+    if not os.path.isfile(path):
+        print(f"ERROR: Source file not found: {path}", file=sys.stderr)
+        return None
 
+    # Check file size
+    size = os.path.getsize(path)
+    if size > 1048576:
+        print(f"ERROR: File size {size:,} bytes exceeds 1MB (1,048,576 bytes) limit", file=sys.stderr)
+        return None
+
+    # Validate PNG signature
+    with open(path, 'rb') as f:
+        signature = f.read(8)
+        if signature != b'\x89PNG\r\n\x1a\n':
+            print(f"ERROR: Invalid PNG signature (file may be corrupted)", file=sys.stderr)
+            return None
+
+        # Read IHDR chunk to get dimensions
+        chunk_len = struct.unpack('>I', f.read(4))[0]
+        chunk_type = f.read(4)
+        if chunk_type != b'IHDR':
+            print(f"ERROR: Missing IHDR chunk (file may be corrupted)", file=sys.stderr)
+            return None
+
+        width, height = struct.unpack('>II', f.read(8))
+        if width > 1024 or height > 1024:
+            print(f"ERROR: Dimensions {width}x{height} exceed maximum 1024x1024", file=sys.stderr)
+            return None
+
+    print(f"Validated PNG: {width}x{height} pixels, {size:,} bytes")
+    return (width, height)
 
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    src = os.path.join(here, "entry.png")
-    if not os.path.isfile(src):
-        sys.exit(f"bundled entry image missing: {src}")
-    size = os.path.getsize(src)
-    if size > MAX_BYTES:
-        sys.exit(f"entry.png is {size} bytes, over the {MAX_BYTES}-byte gate")
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    entry_png = os.path.join(script_dir, 'entry.png')
 
-    with open(src, "rb") as f:
-        magic = f.read(8)
-        if magic != PNG_MAGIC:
-            sys.exit(f"entry.png is not a valid PNG (bad magic)")
-        # IHDR chunk: length (4) + type (4) + width (4) + height (4)
-        ihdr_len = struct.unpack(">I", f.read(4))[0]
-        if f.read(4) != b"IHDR":
-            sys.exit(f"entry.png missing IHDR chunk")
-        width, height = struct.unpack(">II", f.read(8))
-        if width > MAX_DIM or height > MAX_DIM:
-            sys.exit(f"entry.png dimensions {width}x{height} exceed {MAX_DIM}x{MAX_DIM}")
+    result = validate_png(entry_png)
+    if result is None:
+        sys.exit(1)
+    
+    width, height = result
 
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    dst = os.path.join(out_dir, "entry.png")
-    shutil.copyfile(src, dst)
-    print(f"wrote {dst} ({size} bytes)")
+    # Determine output directory
+    output_dir = os.environ.get('MAKEFUN_OUTPUT_DIR')
+    if not output_dir:
+        output_dir = os.path.join(script_dir, 'output')
 
+    os.makedirs(output_dir, exist_ok=True)
 
-if __name__ == "__main__":
+    dest_path = os.path.join(output_dir, 'entry.png')
+    shutil.copy2(entry_png, dest_path)
+
+    final_size = os.path.getsize(dest_path)
+    print(f"SUCCESS: Output saved to {dest_path}")
+    print(f"  Size: {final_size:,} bytes")
+    print(f"  Dimensions: {width}x{height} pixels")
+
+if __name__ == '__main__':
     main()
